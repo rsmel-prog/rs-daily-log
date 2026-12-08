@@ -7,7 +7,7 @@
   
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-  <title>RS Daily App 115</title>
+  <title>RS Daily App 117</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     input, select, textarea { font-size: 16px !important; }
@@ -557,6 +557,99 @@
       margin-top: 32px;
       border-top: 1px solid #ddd;
       padding-top: 24px;
+    }
+
+    /* Shared SMS editor */
+    .results-sms-editor {
+      background: #fff;
+      border-radius: 14px;
+      padding: 16px;
+      margin: 14px 0;
+    }
+
+    .results-sms-editor textarea,
+    .results-message-card textarea {
+      width: 100%;
+      box-sizing: border-box;
+      border: 1px solid #d6dbe5;
+      border-radius: 9px;
+      padding: 11px;
+      font: inherit;
+      line-height: 1.55;
+      resize: vertical;
+      background: #fff;
+      color: #222;
+    }
+
+    .results-sms-editor input,
+    .results-message-card select {
+      padding: 9px;
+      border: 1px solid #d6dbe5;
+      border-radius: 8px;
+      max-width: 100%;
+    }
+
+    .results-sms-editor .sms-actions,
+    .results-message-card .sms-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin: 10px 0;
+    }
+
+    .results-sms-editor button,
+    .results-message-card .sms-actions button {
+      width: auto;
+      padding: 8px 12px;
+      background: #eef1fb;
+      color: #223;
+      border: 1px solid #d8dff0;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+
+    .results-sms-editor button.sms-primary,
+    .results-message-card .sms-actions button.sms-primary {
+      background: #4a6cf7;
+      color: #fff;
+      border: none;
+    }
+
+    .results-sms .sms-muted {
+      color: #667;
+      font-size: 12px;
+    }
+
+    .results-message-card.sms-sent {
+      border: 1px solid #9fdbb4;
+    }
+
+    .results-message-card .sms-sent-check {
+      width: 19px;
+      height: 19px;
+      accent-color: #23865b;
+    }
+
+    .results-sms-editor .sms-template-buttons {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 9px;
+    }
+
+    .results-message-card .sms-heading {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: space-between;
+    }
+
+    .results-message-card .sms-comment-label {
+      margin: 8px 0 5px;
+      display: block;
+      font-size: 13px;
     }
 
     .results-message-card {
@@ -1343,6 +1436,7 @@
         <h3>📩 Weekly SMS</h3>
         <div class="ratio-title">Select Week</div>
         <div class="pill-row" id="resultsWeeks"></div>
+        <div id="resultsSMSControls"></div>
         <div id="resultsMessages"></div>
       </div>
     </div>
@@ -1525,6 +1619,14 @@ let resultsWeek = '';
 let resultsData = null;
 let resultsERS = null;
 let resultsLoadSeq = 0;
+
+let resultsSMSState = null;
+let resultsSMSSeq = 0;
+let resultsTemplateDraft = '';
+let resultsCommentDraft = '';
+let resultsSMSBy = localStorage.getItem('resultsSMSBy') || '';
+let resultsSMSBusy = false;
+let resultsSMSDirty = false;
 
 let dashSlot    = 'ALL';
 let rSubType     = null; // 'Vocab', 'Comp', or null (plain R)
@@ -5673,6 +5775,7 @@ function resultsInit() {
       resultsStudent = '__ALL__';
       resultsData = null;
       resultsERS = null;
+      resultsSMSState = null;
       resultsInit();
     }
   );
@@ -5688,6 +5791,7 @@ function resultsInit() {
       resultsStudent = '__ALL__';
       resultsData = null;
       resultsERS = null;
+      resultsSMSState = null;
       resultsWeek = '';
       resultsInit();
       resultsLoad();
@@ -5737,11 +5841,32 @@ async function resultsLoad() {
     if (sequence !== resultsLoadSeq || cls !== resultsClass) return;
 
     resultsData = data;
-    resultsWeek = data.weeks[0]?.key || '';
+
+    const today = new Date().toLocaleDateString('en-CA', {
+      timeZone: 'Asia/Seoul'
+    });
+
+    const currentWeek = data.weeks.find(w =>
+      today >= w.start && today <= w.end
+    );
+
+    const latestWeek = [...data.weeks]
+      .reverse()
+      .find(w => w.start <= today);
+
+    resultsWeek = (
+      currentWeek ||
+      latestWeek ||
+      data.weeks[0]
+    )?.key || '';
+
     resultsERS = null;
+    resultsSMSState = null;
+    resultsSMSDirty = false;
 
     resultsRender();
     resultsLoadERS();
+    resultsLoadSMSState();
   } catch (error) {
     if (sequence !== resultsLoadSeq) return;
 
@@ -5896,9 +6021,13 @@ function resultsRender() {
     week => {
       resultsWeek = week;
       resultsERS = null;
+      resultsSMSState = null;
+      resultsSMSDirty = false;
+
       resultsRenderSMS();
       resultsRender();
       resultsLoadERS();
+      resultsLoadSMSState();
     }
   );
 
@@ -5935,73 +6064,861 @@ async function resultsLoadERS() {
   }
 }
 
+function resultsStudentKey(s) {
+  return String(s.id || '').trim() ||
+    'NAME:' + String(s.name || '').trim();
+}
+
+
+async function resultsLoadSMSState(silent = false) {
+  if (!resultsData || !resultsWeek) return;
+
+  const cls = resultsClass;
+  const week = resultsWeek;
+  const seq = ++resultsSMSSeq;
+
+  try {
+    const data = await gasCall('results_getSMSState', {
+      pw: resultsPassword,
+      cls,
+      week
+    });
+
+    if (
+      seq !== resultsSMSSeq ||
+      cls !== resultsClass ||
+      week !== resultsWeek
+    ) return;
+
+    if (silent && resultsSMSDirty) return;
+
+    resultsSMSState = data;
+
+    if (!silent) {
+      resultsTemplateDraft = data.template;
+    }
+
+    if (
+      silent &&
+      document.activeElement?.matches(
+        '#resultsMessages textarea, #resultsSMSControls textarea'
+      )
+    ) return;
+
+    resultsRenderSMS();
+
+  } catch (e) {
+    if (!silent) {
+      document.getElementById('resultsSMSControls').textContent =
+        'SMS settings unavailable: ' + e.message;
+    }
+  }
+}
+
+
+function resultsFormatScores(student) {
+  const weekly = student.weekly.find(p =>
+    p.key === resultsWeek
+  );
+
+  const classAvg =
+    resultsData.weeklyClassAverages?.[resultsWeek] || {};
+
+  return Object.entries(weekly?.sms || {})
+    .map(([sub, score]) =>
+      `${sub}: ${score}` +
+      (
+        classAvg[sub] == null
+          ? ''
+          : ` (반 평균: ${classAvg[sub]})`
+      )
+    )
+    .join('\n');
+}
+
+
+function resultsMakeMessage(
+  student,
+  comment = '',
+  template = resultsTemplateDraft
+) {
+  const reading = (resultsERS?.students || [])
+    .find(s => s.name === student.name);
+
+  const classAvg =
+    resultsData.weeklyClassAverages?.[resultsWeek] || {};
+
+  const averagesText = Object.entries(classAvg)
+    .map(([sub, score]) =>
+      `${sub}: 반 평균 ${score}`
+    )
+    .join('\n');
+
+  const placeholders = {
+    '##student##': student.name,
+    '##nickname##': student.nick || '',
+    '##class##': resultsClass,
+    '##week##': resultsData.weeks.find(w =>
+      w.key === resultsWeek
+    )?.label || resultsWeek,
+    '##scores##': resultsFormatScores(student),
+    '##classAverage##': averagesText,
+    '##ers_pass##': reading
+      ? String(reading.pass)
+      : '—',
+    '##ers_target##': String(resultsData.target),
+    '##ers##': `e-RS: ${
+      reading ? reading.pass : '—'
+    }/${resultsData.target} books`,
+    '##comment##': comment
+  };
+
+  return String(template || '')
+    .replace(
+      /##(?:student|nickname|class|week|scores|classAverage|ers_pass|ers_target|ers|comment)##/g,
+      key => placeholders[key]
+    )
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+
+function resultsNode(tag, text, className) {
+  const el = document.createElement(tag);
+
+  if (text != null) {
+    el.textContent = text;
+  }
+
+  if (className) {
+    el.className = className;
+  }
+
+  return el;
+}
+
+
+function resultsSMSControls() {
+  const root = document.getElementById(
+    'resultsSMSControls'
+  );
+
+  root.innerHTML = '';
+
+  if (!resultsSMSState) {
+    root.textContent = 'Loading shared SMS settings...';
+    return;
+  }
+
+  const box = resultsNode(
+    'div',
+    '',
+    'results-sms-editor'
+  );
+
+  box.appendChild(
+    resultsNode(
+      'strong',
+      'Shared SMS template — class / semester'
+    )
+  );
+
+  const byRow = resultsNode('div', '', 'sms-actions');
+  const byInput = document.createElement('input');
+
+  byInput.placeholder = 'Your name (for Sent By)';
+  byInput.value = resultsSMSBy;
+
+  byInput.oninput = () => {
+    resultsSMSBy = byInput.value;
+    localStorage.setItem('resultsSMSBy', resultsSMSBy);
+  };
+
+  byRow.append(
+    resultsNode('span', 'Sending teacher:'),
+    byInput
+  );
+
+  box.appendChild(byRow);
+
+  const template = document.createElement('textarea');
+  template.rows = 8;
+  template.value = resultsTemplateDraft;
+
+  template.oninput = () => {
+    resultsTemplateDraft = template.value;
+    resultsSMSDirty = true;
+  };
+
+  box.appendChild(template);
+
+  const tokens = resultsNode(
+    'div',
+    '',
+    'sms-template-buttons'
+  );
+
+  [
+    '##student##',
+    '##scores##',
+    '##classAverage##',
+    '##ers##',
+    '##comment##',
+    '##week##',
+    '##nickname##'
+  ].forEach(token => {
+    const btn = resultsNode('button', token);
+    btn.type = 'button';
+
+    btn.onclick = () => {
+      const a = template.selectionStart;
+      const b = template.selectionEnd;
+
+      template.setRangeText(token, a, b, 'end');
+
+      resultsTemplateDraft = template.value;
+      resultsSMSDirty = true;
+      template.focus();
+    };
+
+    tokens.appendChild(btn);
+  });
+
+  box.appendChild(tokens);
+
+  box.appendChild(
+    resultsNode(
+      'p',
+      '##scores## includes (반 평균: ...) beside each subject score.',
+      'sms-muted'
+    )
+  );
+
+  const actions = resultsNode(
+    'div',
+    '',
+    'sms-actions'
+  );
+
+  const saveTemplate = resultsNode(
+    'button',
+    'Save Template',
+    'sms-primary'
+  );
+
+  saveTemplate.onclick = async () => {
+    try {
+      saveTemplate.disabled = true;
+
+      await resultsSaveConfig();
+
+      resultsSMSState.template = resultsTemplateDraft;
+      resultsSMSDirty = false;
+
+      resultsRenderSMS();
+
+    } catch (e) {
+      alert(e.message);
+
+    } finally {
+      saveTemplate.disabled = false;
+    }
+  };
+
+  actions.appendChild(saveTemplate);
+  box.appendChild(actions);
+
+  box.appendChild(
+    resultsNode('strong', 'Reusable comments')
+  );
+
+  const comment = document.createElement('textarea');
+
+  comment.rows = 2;
+  comment.placeholder = 'e.g. Clinic recommendation';
+  comment.value = resultsCommentDraft;
+
+  comment.oninput = () => {
+    resultsCommentDraft = comment.value;
+    resultsSMSDirty = true;
+  };
+
+  box.appendChild(comment);
+
+  const addComment = resultsNode(
+    'button',
+    '+ Save Comment'
+  );
+
+  addComment.onclick = async () => {
+    const value = resultsCommentDraft.trim();
+
+    if (!value) return;
+
+    const prev = [...resultsSMSState.comments];
+
+    resultsSMSState.comments = [
+      ...new Set([...prev, value])
+    ];
+
+    try {
+      await resultsSaveConfig();
+
+      resultsCommentDraft = '';
+      resultsSMSDirty = false;
+
+      resultsRenderSMS();
+
+    } catch (e) {
+      resultsSMSState.comments = prev;
+      alert(e.message);
+    }
+  };
+
+  box.appendChild(addComment);
+
+  const refresh = resultsNode(
+    'button',
+    '↻ Refresh Sent Status'
+  );
+
+  refresh.onclick = () => resultsLoadSMSState(true);
+
+  box.appendChild(refresh);
+  root.appendChild(box);
+}
+
+
+async function resultsSaveConfig() {
+  await gasCall('results_saveSMS', {
+    pw: resultsPassword,
+    cls: resultsClass,
+    kind: 'config',
+    template: resultsTemplateDraft,
+    comments: resultsSMSState.comments,
+    by: resultsSMSBy
+  });
+}
+
+
+async function resultsSaveStudent(
+  student,
+  textarea,
+  commentText,
+  checked,
+  feedback
+) {
+  const key = resultsStudentKey(student);
+  const prev = resultsSMSState.records[key] || {};
+
+  const next = {
+    message: textarea.value,
+    comment: commentText,
+    sent: checked,
+    sentBy: checked
+      ? (resultsSMSBy.trim() || 'Unspecified')
+      : '',
+    sentAt: checked ? prev.sentAt : ''
+  };
+
+  feedback.textContent = 'Saving...';
+
+  try {
+    const res = await gasCall('results_saveSMS', {
+      pw: resultsPassword,
+      cls: resultsClass,
+      week: resultsWeek,
+      studentKey: key,
+      kind: 'record',
+      ...next,
+      by: resultsSMSBy
+    });
+
+    resultsSMSState.records[key] = {
+      ...next,
+      sentBy: res.sentBy,
+      sentAt: res.sentAt
+    };
+
+    feedback.textContent = '✓ Saved';
+    return true;
+
+  } catch (e) {
+    feedback.textContent = 'Save failed: ' + e.message;
+    return false;
+  }
+}
+
 function resultsRenderSMS() {
-  const container = document.getElementById('resultsMessages');
+  const container = document.getElementById(
+    'resultsMessages'
+  );
+
   container.innerHTML = '';
 
   if (!resultsData || !resultsWeek) return;
 
-  const students = resultsStudent === '__ALL__'
-    ? resultsData.students
-    : resultsData.students.filter(s => s.name === resultsStudent);
+  resultsSMSControls();
+
+  if (!resultsSMSState) return;
 
   if (!resultsERS) {
     container.textContent = 'Loading weekly reading results...';
     return;
   }
 
-  const readingMap = new Map(
-    (resultsERS.students || []).map(s => [s.name, s])
+  const students = resultsStudent === '__ALL__'
+    ? resultsData.students
+    : resultsData.students.filter(s =>
+        s.name === resultsStudent
+      );
+
+  const totalSent = resultsData.students.filter(s =>
+    resultsSMSState.records[resultsStudentKey(s)]?.sent
+  ).length;
+
+  container.appendChild(
+    resultsNode(
+      'p',
+      `${totalSent} / ${resultsData.students.length} messages marked Sent this week. ` +
+      'Copying does not mark a message Sent.',
+      'sms-muted'
+    )
   );
 
+  const bulkItems = [];
+
   students.forEach(student => {
-    const week = student.weekly.find(p => p.key === resultsWeek);
-    const scores = week?.sms || {};
-    const reading = readingMap.get(student.name);
+    const key = resultsStudentKey(student);
 
-    const lines = [
-      '안녕하세요.',
-      `이번 주 ${student.name} 학생 Weekly Results 보내드립니다.`,
-      ''
-    ];
+    const stored =
+      resultsSMSState.records[key] || {};
 
-    Object.keys(scores).forEach(subject => {
-      lines.push(`${subject} : ${scores[subject]}`);
-    });
+    let currentComment = stored.comment || '';
 
-    lines.push(
-      `e-RS : ${reading ? reading.pass : '—'}/${resultsData.target} books`
+    const card = resultsNode(
+      'div',
+      '',
+      'results-message-card' +
+        (stored.sent ? ' sms-sent' : '')
     );
 
-    lines.push('', '감사합니다.');
+    const heading = resultsNode(
+      'div',
+      '',
+      'sms-heading'
+    );
 
-    const message = lines.join('\n');
-    const card = document.createElement('div');
-    card.className = 'results-message-card';
+    heading.appendChild(
+      resultsNode(
+        'strong',
+        student.nick
+          ? `${student.nick} (${student.name})`
+          : student.name
+      )
+    );
 
-    const heading = document.createElement('strong');
-    heading.textContent = student.nick
-      ? `${student.nick} (${student.name})`
-      : student.name;
+    // Shared Sent checkbox
+    const label = document.createElement('label');
+    const sent = document.createElement('input');
 
-    const preview = document.createElement('pre');
-    preview.textContent = message;
+    sent.type = 'checkbox';
+    sent.className = 'sms-sent-check';
+    sent.checked = !!stored.sent;
 
-    const copy = document.createElement('button');
-    copy.textContent = '📋 Copy Message';
+    label.append(
+      sent,
+      document.createTextNode(' Sent')
+    );
 
-    copy.onclick = async () => {
-      await navigator.clipboard.writeText(message);
-      copy.textContent = '✓ Copied';
-      setTimeout(() => {
-        copy.textContent = '📋 Copy Message';
-      }, 1500);
+    heading.appendChild(label);
+
+    // Separate checkbox for bulk comments
+    const selectLabel = document.createElement('label');
+    const selectForComment = document.createElement('input');
+
+    selectForComment.type = 'checkbox';
+    selectForComment.className = 'sms-sent-check';
+
+    selectLabel.append(
+      selectForComment,
+      document.createTextNode(' Select comment')
+    );
+
+    heading.appendChild(selectLabel);
+    card.appendChild(heading);
+
+    const info = resultsNode(
+      'div',
+      stored.sent
+        ? `Sent by ${stored.sentBy || 'Unspecified'} · ${stored.sentAt || ''}`
+        : 'Not sent',
+      'sms-muted'
+    );
+
+    card.appendChild(info);
+
+    // Editable individual message
+    const preview = document.createElement('textarea');
+
+    preview.rows = 9;
+    preview.value = stored.message ||
+      resultsMakeMessage(student, currentComment);
+
+    preview.oninput = () => {
+      resultsSMSDirty = true;
     };
 
-    card.append(heading, preview, copy);
+    card.appendChild(preview);
+
+    const commentLabel = resultsNode(
+      'label',
+      'Apply a saved comment:',
+      'sms-comment-label'
+    );
+
+    card.appendChild(commentLabel);
+
+    const select = document.createElement('select');
+
+    select.appendChild(
+      new Option('Choose comment...', '')
+    );
+
+    resultsSMSState.comments.forEach((c, i) => {
+      select.appendChild(
+        new Option(
+          c.length > 75
+            ? c.slice(0, 75) + '…'
+            : c,
+          String(i)
+        )
+      );
+    });
+
+    const apply = resultsNode(
+      'button',
+      '+ Add Comment'
+    );
+
+    const commentActions = resultsNode(
+      'div',
+      '',
+      'sms-actions'
+    );
+
+    commentActions.append(select, apply);
+    card.appendChild(commentActions);
+
+    apply.onclick = () => {
+      if (select.value === '') return;
+
+      const c =
+        resultsSMSState.comments[Number(select.value)];
+
+      if (!c) return;
+
+      if (currentComment && currentComment !== c) {
+        preview.value =
+          preview.value.trimEnd() + '\n\n' + c;
+
+        currentComment += '\n' + c;
+
+      } else if (!currentComment) {
+        if (
+          resultsTemplateDraft.includes('##comment##') &&
+          !stored.message
+        ) {
+          currentComment = c;
+          preview.value = resultsMakeMessage(
+            student,
+            currentComment
+          );
+
+        } else {
+          preview.value =
+            preview.value.trimEnd() + '\n\n' + c;
+
+          currentComment = c;
+        }
+      }
+
+      resultsSMSDirty = true;
+      select.value = '';
+    };
+
+    // Save and copy controls
+    const actions = resultsNode(
+      'div',
+      '',
+      'sms-actions'
+    );
+
+    const save = resultsNode(
+      'button',
+      '💾 Save Draft',
+      'sms-primary'
+    );
+
+    const copy = resultsNode(
+      'button',
+      '📋 Copy Message'
+    );
+
+    const feedback = resultsNode(
+      'span',
+      '',
+      'sms-muted'
+    );
+
+    save.onclick = async () => {
+      save.disabled = true;
+
+      const ok = await resultsSaveStudent(
+        student,
+        preview,
+        currentComment,
+        sent.checked,
+        feedback
+      );
+
+      if (ok) resultsSMSDirty = false;
+
+      save.disabled = false;
+    };
+
+    sent.onchange = async () => {
+      const ok = await resultsSaveStudent(
+        student,
+        preview,
+        currentComment,
+        sent.checked,
+        feedback
+      );
+
+      if (!ok) {
+        sent.checked = !sent.checked;
+
+      } else {
+        resultsSMSDirty = false;
+
+        info.textContent = sent.checked
+          ? `Sent by ${resultsSMSState.records[key].sentBy} · ${resultsSMSState.records[key].sentAt}`
+          : 'Not sent';
+
+        card.classList.toggle(
+          'sms-sent',
+          sent.checked
+        );
+      }
+    };
+
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(
+          preview.value
+        );
+
+        copy.textContent =
+          '✓ Copied (not marked Sent)';
+
+      } catch (e) {
+        feedback.textContent =
+          'Copy failed: ' + e.message;
+      }
+    };
+
+    actions.append(save, copy, feedback);
+    card.appendChild(actions);
     container.appendChild(card);
+
+    bulkItems.push({
+      student,
+      preview,
+      selected: selectForComment,
+      getComment: () => currentComment,
+      setComment: value => {
+        currentComment = value;
+      },
+      sent,
+      feedback
+    });
   });
+
+  // Apply one saved comment to multiple students
+  if (
+    students.length > 1 &&
+    resultsSMSState.comments.length
+  ) {
+    const bulk = resultsNode(
+      'div',
+      '',
+      'results-sms-editor'
+    );
+
+    bulk.appendChild(
+      resultsNode(
+        'strong',
+        'Apply one comment to selected students'
+      )
+    );
+
+    const line = resultsNode(
+      'div',
+      '',
+      'sms-actions'
+    );
+
+    const select = document.createElement('select');
+
+    select.appendChild(
+      new Option('Choose comment...', '')
+    );
+
+    resultsSMSState.comments.forEach((c, i) => {
+      select.appendChild(
+        new Option(
+          c.length > 80
+            ? c.slice(0, 80) + '…'
+            : c,
+          String(i)
+        )
+      );
+    });
+
+    const all = resultsNode(
+      'button',
+      'Select all'
+    );
+
+    all.onclick = () => {
+      bulkItems.forEach(item => {
+        item.selected.checked = true;
+      });
+    };
+
+    const apply = resultsNode(
+      'button',
+      'Apply + Save to Selected',
+      'sms-primary'
+    );
+
+    const feedback = resultsNode(
+      'span',
+      '',
+      'sms-muted'
+    );
+
+    apply.onclick = async () => {
+      if (select.value === '') {
+        feedback.textContent = 'Choose a comment.';
+        return;
+      }
+
+      const chosen = bulkItems.filter(item =>
+        item.selected.checked
+      );
+
+      if (!chosen.length) {
+        feedback.textContent =
+          'Select students first.';
+        return;
+      }
+
+      const c =
+        resultsSMSState.comments[Number(select.value)];
+
+      apply.disabled = true;
+      resultsSMSBusy = true;
+
+      let saved = 0;
+
+      for (const item of chosen) {
+        const newComment = item.getComment()
+          ? item.getComment() + '\n' + c
+          : c;
+
+        const existing =
+          resultsSMSState.records[
+            resultsStudentKey(item.student)
+          ];
+
+        if (
+          !existing?.message &&
+          resultsTemplateDraft.includes('##comment##')
+        ) {
+          item.preview.value = resultsMakeMessage(
+            item.student,
+            newComment
+          );
+
+        } else {
+          const closing = /\n감사합니다\.\s*$/;
+
+          item.preview.value = closing.test(
+            item.preview.value
+          )
+            ? item.preview.value.replace(
+                closing,
+                '\n\n' + c + '\n\n감사합니다.'
+              )
+            : item.preview.value.trimEnd() +
+              '\n\n' + c;
+        }
+
+        item.setComment(newComment);
+
+        const ok = await resultsSaveStudent(
+          item.student,
+          item.preview,
+          newComment,
+          item.sent.checked,
+          item.feedback
+        );
+
+        if (ok) saved++;
+      }
+
+      resultsSMSBusy = false;
+      apply.disabled = false;
+
+      resultsSMSDirty = saved !== chosen.length;
+
+      feedback.textContent =
+        `${saved}/${chosen.length} saved`;
+    };
+
+    line.append(select, all, apply, feedback);
+    bulk.appendChild(line);
+
+    container.insertBefore(
+      bulk,
+      container.children[1] || null
+    );
+  }
 }
+
+
+// Refresh shared SMS status every 30 seconds
+// while the Results page is open.
+setInterval(() => {
+  if (
+    !resultsClass ||
+    !resultsWeek ||
+    !resultsData ||
+    resultsSMSBusy ||
+    resultsSMSDirty
+  ) return;
+
+  if (
+    document.getElementById('resultsScreen')
+      ?.style.display === 'none'
+  ) return;
+
+  resultsLoadSMSState(true);
+
+}, 30000);
+
 </script>
 </body>
 </html>

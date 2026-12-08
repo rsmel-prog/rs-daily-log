@@ -481,6 +481,126 @@
     .submit-bar .summary-line { font-size: 14px; color: #888; margin-bottom: 10px; text-align: center; }
     .spacer-bottom { height: 200px; }
 
+    /* ── RESULTS ── */
+    .results-content {
+      padding: 18px 16px 60px;
+      max-width: 1500px;
+      margin: auto;
+    }
+
+    .results-content h3 {
+      font-size: 19px;
+      margin-bottom: 18px;
+    }
+
+    .results-graph-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .results-graph-card {
+      min-width: 0;
+      background: #fff;
+      border-radius: 14px;
+      padding: 16px;
+    }
+
+    .results-graph-card h4 {
+      margin-bottom: 12px;
+    }
+
+    .results-plot {
+      overflow-x: auto;
+    }
+
+    .results-plot svg {
+      display: block;
+      width: 100%;
+      min-width: 500px;
+      height: auto;
+    }
+
+    .results-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      padding: 12px 2px;
+      font-size: 13px;
+    }
+
+    .results-legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .results-legend i {
+      display: inline-block;
+      width: 16px;
+      height: 4px;
+      border-radius: 3px;
+    }
+
+    .results-summary {
+      font-size: 13px;
+      color: #777;
+      margin-top: 12px;
+    }
+
+    .results-mobile-toggle {
+      display: none;
+      margin-bottom: 14px;
+    }
+
+    .results-sms {
+      margin-top: 32px;
+      border-top: 1px solid #ddd;
+      padding-top: 24px;
+    }
+
+    .results-message-card {
+      background: #fff;
+      padding: 18px;
+      border-radius: 14px;
+      margin-top: 12px;
+    }
+
+    .results-message-card pre {
+      white-space: pre-wrap;
+      font-family: inherit;
+      font-size: 15px;
+      line-height: 1.7;
+      margin: 12px 0;
+    }
+
+    .results-message-card button {
+      width: 100%;
+      padding: 12px;
+      background: #4a6cf7;
+      color: #fff;
+      border: none;
+      border-radius: 9px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    @media (max-width: 700px) {
+      .results-mobile-toggle { display: flex; }
+
+      .results-graph-grid {
+        display: block;
+      }
+
+      .results-graph-card {
+        padding: 12px;
+      }
+
+      .results-graph-card.mobile-hidden {
+        display: none;
+      }
+    }
+    
     /* ── e-RS ── */
     .ers-controls {
       background: #fff; padding: 16px; border-bottom: 1px solid #e8e8e8;
@@ -1045,10 +1165,11 @@
 
 <!-- ══ APP ══ -->
 <div id="appScreen">
-  <div class="main-tabs" id="mainTabs" style="grid-template-columns: 1fr 1fr;">
+  <div class="main-tabs" id="mainTabs" style="grid-template-columns: repeat(3, 1fr);">
     <button class="main-tab active" id="tabDailyLog" onclick="switchMainTab('dailylog')">📋 Daily Log</button>
     <button class="main-tab"        id="tabDash"     onclick="switchMainTab('dash')" style="display:none;">📊 Class Stats</button>
     <button class="main-tab"        id="tabERS"      onclick="switchMainTab('ers')">📖 e-RS</button>
+    <button class="main-tab"        id="tabResults"  onclick="switchMainTab('results')">📈 Results</button>
   </div>
 
   <!-- ── DAILY LOG ── -->
@@ -1167,6 +1288,66 @@
     </div>
     <div class="ers-spacer"></div>
   </div>
+
+  <!-- ── RESULTS ── -->
+  <div id="resultsScreen" style="display:none">
+    <div class="top-bar">
+      <h2>📈 Results</h2>
+      <div class="sub">Weekly & Monthly Performance</div>
+    </div>
+
+    <div class="ers-controls">
+      <div>
+        <div class="ratio-title">1. Teacher</div>
+        <div class="pill-row" id="resultsTeachers"></div>
+      </div>
+
+      <div>
+        <div class="ratio-title">2. Class</div>
+        <div class="pill-row" id="resultsClasses"></div>
+      </div>
+
+      <div>
+        <div class="ratio-title">3. Whole Class / Student</div>
+        <div class="pill-row" id="resultsStudents"></div>
+      </div>
+    </div>
+
+    <div class="results-content">
+      <h3>Daily Test Score Trends</h3>
+
+      <div class="results-mobile-toggle pill-row">
+        <button class="pill active" id="resultsWeeklyBtn"
+                onclick="resultsSetPeriod('weekly')">Weekly</button>
+        <button class="pill" id="resultsMonthlyBtn"
+                onclick="resultsSetPeriod('monthly')">Monthly</button>
+      </div>
+
+      <div class="results-graph-grid">
+        <div class="results-graph-card" id="resultsWeeklyCard">
+          <h4>Weekly Trends</h4>
+          <div class="results-plot" id="resultsWeeklyPlot"></div>
+          <div class="results-legend" id="resultsWeeklyLegend"></div>
+        </div>
+
+        <div class="results-graph-card" id="resultsMonthlyCard">
+          <h4>Monthly Trends</h4>
+          <div class="results-plot" id="resultsMonthlyPlot"></div>
+          <div class="results-legend" id="resultsMonthlyLegend"></div>
+        </div>
+      </div>
+
+      <div class="results-summary" id="resultsSummary"></div>
+
+      <div class="results-sms">
+        <h3>📩 Weekly SMS</h3>
+        <div class="ratio-title">Select Week</div>
+        <div class="pill-row" id="resultsWeeks"></div>
+        <div id="resultsMessages"></div>
+      </div>
+    </div>
+  </div>
+  
 <!-- ── ATTENDANCE DASHBOARD ── -->
   <div id="dashScreen" style="display:none">
     <div class="ers-controls">
@@ -1334,6 +1515,17 @@ let ersWeeksLoaded = false;
 let ersWeeks    = [];
 let ersClasses  = [];
 let ersSlot     = 'ALL';
+
+let resultsPassword = '';
+let resultsTeacher = '';
+let resultsClass = '';
+let resultsStudent = '__ALL__';
+let resultsPeriod = 'weekly';
+let resultsWeek = '';
+let resultsData = null;
+let resultsERS = null;
+let resultsLoadSeq = 0;
+
 let dashSlot    = 'ALL';
 let rSubType     = null; // 'Vocab', 'Comp', or null (plain R)
 let sessionExpiry = null; // ms timestamp, set on login
@@ -1673,10 +1865,18 @@ function doLogin() {
         document.getElementById('dailyLogScreen').style.display = 'block';
         document.getElementById('dashScreen').style.display     = 'none';
         document.getElementById('ersScreen').style.display      = 'none';
+        document.getElementById('resultsScreen').style.display  = 'none';
+
+        resultsPassword = pw;
+        resultsTeacher = '';
+        resultsClass = '';
+        resultsData = null;
+        resultsERS = null;
 
         document.getElementById('tabDailyLog').classList.add('active');
         document.getElementById('tabDash').classList.remove('active');
         document.getElementById('tabERS').classList.remove('active');
+        document.getElementById('tabResults').classList.remove('active');
 
         initApp(
           res.classes,
@@ -1783,16 +1983,20 @@ function switchMainTab(tab) {
     SHOW_CLASS_STATS ? '' : 'none';
 
   document.getElementById('mainTabs').style.gridTemplateColumns =
-    SHOW_CLASS_STATS ? '1fr 1fr 1fr' : '1fr 1fr';
+    SHOW_CLASS_STATS ? 'repeat(4, 1fr)' : 'repeat(3, 1fr)';
 
   document.getElementById('dailyLogScreen').style.display = tab === 'dailylog' ? 'block' : 'none';
   document.getElementById('dashScreen').style.display     = tab === 'dash'     ? 'block' : 'none';
   document.getElementById('ersScreen').style.display      = tab === 'ers'      ? 'block' : 'none';
+  document.getElementById('resultsScreen').style.display  = tab === 'results'  ? 'block' : 'none';
+
   document.getElementById('tabDailyLog').classList.toggle('active', tab === 'dailylog');
   document.getElementById('tabDash').classList.toggle('active',     tab === 'dash');
   document.getElementById('tabERS').classList.toggle('active',      tab === 'ers');
+  document.getElementById('tabResults').classList.toggle('active',  tab === 'results');
 
   if (tab === 'ers' && !ersWeeksLoaded) loadErsWeeks();
+  if (tab === 'results') resultsInit();
 
   if (tab === 'dash' && SHOW_CLASS_STATS) {
     document.querySelectorAll('#dashTimeFilter .pill').forEach(b =>
@@ -5430,6 +5634,374 @@ function renderDashData(data, testData) {
     list.appendChild(card);
   });
 }  
+
+// ── RESULTS ────────────────────────────────────────────
+
+function resultsEscape(value) {
+  return String(value ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;',
+    '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+function resultsButtons(id, items, selected, callback) {
+  const wrap = document.getElementById(id);
+  wrap.innerHTML = '';
+
+  items.forEach(item => {
+    const button = document.createElement('button');
+    button.className = 'pill' +
+      (item.value === selected ? ' active' : '');
+    button.textContent = item.label;
+    button.onclick = () => callback(item.value);
+    wrap.appendChild(button);
+  });
+}
+
+function resultsInit() {
+  const teachers = [...new Set(
+    allClasses.map(c => String(c.hr || '').trim()).filter(Boolean)
+  )].sort();
+
+  resultsButtons(
+    'resultsTeachers',
+    teachers.map(t => ({ value: t, label: t })),
+    resultsTeacher,
+    teacher => {
+      resultsTeacher = teacher;
+      resultsClass = '';
+      resultsStudent = '__ALL__';
+      resultsData = null;
+      resultsERS = null;
+      resultsInit();
+    }
+  );
+
+  const classes = allClasses.filter(c => c.hr === resultsTeacher);
+
+  resultsButtons(
+    'resultsClasses',
+    classes.map(c => ({ value: c.cls, label: c.cls })),
+    resultsClass,
+    cls => {
+      resultsClass = cls;
+      resultsStudent = '__ALL__';
+      resultsData = null;
+      resultsERS = null;
+      resultsWeek = '';
+      resultsInit();
+      resultsLoad();
+    }
+  );
+
+  const info = classes.find(c => c.cls === resultsClass);
+
+  const students = info ? (info.students || []) : [];
+
+  resultsButtons(
+    'resultsStudents',
+    info
+      ? [
+          { value: '__ALL__', label: 'Whole Class' },
+          ...students.map(s => ({
+            value: s.name,
+            label: s.nick
+              ? `${s.nick} (${s.name})` : s.name
+          }))
+        ]
+      : [],
+    resultsStudent,
+    student => {
+      resultsStudent = student;
+      resultsInit();
+      resultsRender();
+    }
+  );
+
+  if (resultsData) resultsRender();
+}
+
+async function resultsLoad() {
+  const sequence = ++resultsLoadSeq;
+  const cls = resultsClass;
+
+  document.getElementById('resultsSummary').textContent =
+    'Loading results...';
+
+  try {
+    const data = await gasCall('results_getClassData', {
+      pw: resultsPassword,
+      cls
+    });
+
+    if (sequence !== resultsLoadSeq || cls !== resultsClass) return;
+
+    resultsData = data;
+    resultsWeek = data.weeks[0]?.key || '';
+    resultsERS = null;
+
+    resultsRender();
+    resultsLoadERS();
+  } catch (error) {
+    if (sequence !== resultsLoadSeq) return;
+
+    document.getElementById('resultsSummary').textContent =
+      error.message || String(error);
+  }
+}
+
+function resultsSetPeriod(period) {
+  resultsPeriod = period;
+
+  document.getElementById('resultsWeeklyBtn')
+    .classList.toggle('active', period === 'weekly');
+
+  document.getElementById('resultsMonthlyBtn')
+    .classList.toggle('active', period === 'monthly');
+
+  document.getElementById('resultsWeeklyCard')
+    .classList.toggle('mobile-hidden', period !== 'weekly');
+
+  document.getElementById('resultsMonthlyCard')
+    .classList.toggle('mobile-hidden', period !== 'monthly');
+}
+
+function resultsDrawChart(type) {
+  const data = resultsData;
+  if (!data) return;
+
+  const periods = type === 'weekly' ? data.weeks : data.months;
+  const chosen = data.students.find(s => s.name === resultsStudent);
+
+  const series = chosen
+    ? data.subjects.map(subject => ({
+        label: subject,
+        values: chosen[type].map(p =>
+          Object.prototype.hasOwnProperty.call(p.scores, subject)
+            ? p.scores[subject] : null
+        )
+      }))
+    : data.students.map(student => ({
+        label: student.nick
+          ? `${student.nick} (${student.name})` : student.name,
+        values: student[type].map(p => p.avg)
+      }));
+
+  const visible = series.filter(s =>
+    s.values.some(v => Number.isFinite(v))
+  );
+
+  const plot = document.getElementById(
+    type === 'weekly' ? 'resultsWeeklyPlot' : 'resultsMonthlyPlot'
+  );
+  const legend = document.getElementById(
+    type === 'weekly' ? 'resultsWeeklyLegend' : 'resultsMonthlyLegend'
+  );
+
+  if (!visible.length) {
+    plot.innerHTML =
+      '<div class="no-students">No test scores available</div>';
+    legend.innerHTML = '';
+    return;
+  }
+
+  const W = Math.max(540, periods.length * 55 + 70);
+  const H = 320;
+  const L = 45, R = 20, T = 15, B = 55;
+
+  const x = i => L + (
+    periods.length === 1
+      ? (W - L - R) / 2
+      : i * (W - L - R) / (periods.length - 1)
+  );
+
+  const y = value => T + (100 - value) * (H - T - B) / 100;
+
+  const colors = [
+    '#2563eb', '#ea580c', '#16a34a', '#9333ea',
+    '#dc2626', '#0891b2', '#c026d3', '#ca8a04',
+    '#4f46e5', '#0f766e', '#be123c', '#475569'
+  ];
+
+  const svg = [];
+
+  for (let v = 0; v <= 100; v += 20) {
+    svg.push(
+      `<line x1="${L}" y1="${y(v)}" x2="${W-R}" y2="${y(v)}" stroke="#e5e7eb"/>`
+    );
+    svg.push(
+      `<text x="${L-8}" y="${y(v)+4}" text-anchor="end" font-size="12">${v}</text>`
+    );
+  }
+
+  periods.forEach((p, i) => {
+    svg.push(
+      `<text x="${x(i)}" y="${H-30}" text-anchor="middle" font-size="11">${resultsEscape(type === 'weekly' ? p.key : p.label)}</text>`
+    );
+  });
+
+  visible.forEach((s, index) => {
+    const color = colors[index % colors.length];
+    let points = [];
+
+    function flush() {
+      if (points.length > 1) {
+        svg.push(
+          `<polyline points="${points.join(' ')}" fill="none" stroke="${color}" stroke-width="2.5"/>`
+        );
+      }
+      points = [];
+    }
+
+    s.values.forEach((value, i) => {
+      if (!Number.isFinite(value)) {
+        flush();
+        return;
+      }
+
+      points.push(`${x(i)},${y(value)}`);
+
+      svg.push(
+        `<circle cx="${x(i)}" cy="${y(value)}" r="4" fill="${color}">` +
+        `<title>${resultsEscape(s.label)}: ${value}%</title></circle>`
+      );
+    });
+
+    flush();
+  });
+
+  plot.innerHTML =
+    `<svg viewBox="0 0 ${W} ${H}">${svg.join('')}</svg>`;
+
+  legend.innerHTML = visible.map((s, i) =>
+    `<span><i style="background:${colors[i % colors.length]}"></i>` +
+    `${resultsEscape(s.label)}</span>`
+  ).join('');
+}
+
+function resultsRender() {
+  if (!resultsData) return;
+
+  resultsDrawChart('weekly');
+  resultsDrawChart('monthly');
+  resultsSetPeriod(resultsPeriod);
+
+  resultsButtons(
+    'resultsWeeks',
+    resultsData.weeks.map(w => ({
+      value: w.key,
+      label: w.key
+    })),
+    resultsWeek,
+    week => {
+      resultsWeek = week;
+      resultsERS = null;
+      resultsRenderSMS();
+      resultsRender();
+      resultsLoadERS();
+    }
+  );
+
+  document.getElementById('resultsSummary').textContent =
+    resultsStudent === '__ALL__'
+      ? 'Each line represents one student’s overall average.'
+      : 'Each line represents a test subject. Missing scores are excluded.';
+
+  resultsRenderSMS();
+}
+
+async function resultsLoadERS() {
+  if (!resultsData || !resultsWeek) return;
+
+  const week = resultsData.weeks.find(w => w.key === resultsWeek);
+  if (!week) return;
+
+  const cls = resultsClass;
+  const weekKey = `${week.start}_to_${week.end}`;
+
+  try {
+    const data = await gasCall('ers_getData', {
+      cls,
+      weekKey
+    });
+
+    if (cls !== resultsClass || week.key !== resultsWeek) return;
+
+    resultsERS = data;
+    resultsRenderSMS();
+  } catch (error) {
+    document.getElementById('resultsMessages').textContent =
+      'Unable to load e-RS data: ' + error.message;
+  }
+}
+
+function resultsRenderSMS() {
+  const container = document.getElementById('resultsMessages');
+  container.innerHTML = '';
+
+  if (!resultsData || !resultsWeek) return;
+
+  const students = resultsStudent === '__ALL__'
+    ? resultsData.students
+    : resultsData.students.filter(s => s.name === resultsStudent);
+
+  if (!resultsERS) {
+    container.textContent = 'Loading weekly reading results...';
+    return;
+  }
+
+  const readingMap = new Map(
+    (resultsERS.students || []).map(s => [s.name, s])
+  );
+
+  students.forEach(student => {
+    const week = student.weekly.find(p => p.key === resultsWeek);
+    const scores = week?.sms || {};
+    const reading = readingMap.get(student.name);
+
+    const lines = [
+      '안녕하세요.',
+      `이번 주 ${student.name} 학생 Weekly Results 보내드립니다.`,
+      ''
+    ];
+
+    Object.keys(scores).forEach(subject => {
+      lines.push(`${subject} : ${scores[subject]}`);
+    });
+
+    lines.push(
+      `e-RS : ${reading ? reading.pass : '—'}/${resultsData.target} books`
+    );
+
+    lines.push('', '감사합니다.');
+
+    const message = lines.join('\n');
+    const card = document.createElement('div');
+    card.className = 'results-message-card';
+
+    const heading = document.createElement('strong');
+    heading.textContent = student.nick
+      ? `${student.nick} (${student.name})`
+      : student.name;
+
+    const preview = document.createElement('pre');
+    preview.textContent = message;
+
+    const copy = document.createElement('button');
+    copy.textContent = '📋 Copy Message';
+
+    copy.onclick = async () => {
+      await navigator.clipboard.writeText(message);
+      copy.textContent = '✓ Copied';
+      setTimeout(() => {
+        copy.textContent = '📋 Copy Message';
+      }, 1500);
+    };
+
+    card.append(heading, preview, copy);
+    container.appendChild(card);
+  });
+}
 </script>
 </body>
 </html>

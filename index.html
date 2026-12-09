@@ -7,7 +7,7 @@
   
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-  <title>RS Daily App 119</title>
+  <title>RS Daily App 120</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     input, select, textarea { font-size: 16px !important; }
@@ -6248,6 +6248,9 @@ function resultsMakeMessage(
     )
     .join('\n');
 
+  const target =
+    resultsSMSState?.target ?? resultsData.target;
+
   const placeholders = {
     '##student##': student.name,
     '##nickname##': student.nick || '',
@@ -6260,10 +6263,10 @@ function resultsMakeMessage(
     '##ers_pass##': reading
       ? String(reading.pass)
       : '—',
-    '##ers_target##': String(resultsData.target),
+    '##ers_target##': String(target),
     '##ers##': `e-RS: ${
       reading ? reading.pass : '—'
-    }/${resultsData.target} books`,
+    }/${target} books`,
     '##comment##': comment
   };
 
@@ -6361,6 +6364,39 @@ function resultsSMSControls() {
   );
 
   box.appendChild(byRow);
+
+  const targetRow = resultsNode('div', '', 'sms-actions');
+  const targetInput = document.createElement('input');
+
+  targetInput.type = 'number';
+  targetInput.min = '1';
+  targetInput.max = '100';
+  targetInput.step = '1';
+
+  targetInput.value = String(
+    resultsSMSState.target ?? resultsData.target
+  );
+
+  targetInput.style.width = '90px';
+
+  targetInput.oninput = () => {
+    const value = Number(targetInput.value);
+
+    if (Number.isInteger(value) &&
+        value >= 1 && value <= 100) {
+      resultsSMSState.target = value;
+      resultsSMSDirty = true;
+      resultsRefreshGeneratedSMS();
+    }
+  };
+
+  targetRow.append(
+    resultsNode('span', 'Weekly e-RS target:'),
+    targetInput,
+    resultsNode('span', 'books', 'sms-muted')
+  );
+
+  box.appendChild(targetRow);
 
   const template = document.createElement('textarea');
   template.rows = 8;
@@ -6519,6 +6555,7 @@ async function resultsSaveConfig() {
     kind: 'config',
     template: resultsTemplateDraft,
     comments: resultsSMSState.comments,
+    target: resultsSMSState.target ?? resultsData.target,
     by: resultsSMSBy
   });
 }

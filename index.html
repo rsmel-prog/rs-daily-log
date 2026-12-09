@@ -7,7 +7,7 @@
   
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-  <title>RS Daily App 117</title>
+  <title>RS Daily App 118</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     input, select, textarea { font-size: 16px !important; }
@@ -626,9 +626,22 @@
     }
 
     .results-message-card .sms-sent-check {
-      width: 19px;
-      height: 19px;
+      width: 26px;
+      height: 26px;
+      min-width: 26px;
       accent-color: #23865b;
+      cursor: pointer;
+    }
+
+    .results-message-card .sms-heading label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 42px;
+      padding: 4px 6px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
     }
 
     .results-sms-editor .sms-template-buttons {
@@ -654,9 +667,34 @@
 
     .results-message-card {
       background: #fff;
-      padding: 18px;
+      padding: 14px;
       border-radius: 14px;
-      margin-top: 12px;
+      margin-top: 0;
+      min-width: 0;
+    }
+
+    #resultsMessages {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    #resultsMessages > p,
+    #resultsMessages > .results-sms-editor {
+      grid-column: 1 / -1;
+    }
+
+    @media (max-width: 1200px) {
+      #resultsMessages {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 700px) {
+      #resultsMessages {
+        grid-template-columns: 1fr;
+      }
     }
 
     .results-message-card pre {
@@ -1435,7 +1473,9 @@
       <div class="results-sms">
         <h3>📩 Weekly SMS</h3>
         <div class="ratio-title">Select Week</div>
-        <div class="pill-row" id="resultsWeeks"></div>
+        <select id="resultsWeeks" onchange="resultsSelectWeek(this.value)">
+          <option value="">— Select week —</option>
+        </select>
         <div id="resultsSMSControls"></div>
         <div id="resultsMessages"></div>
       </div>
@@ -1622,7 +1662,15 @@ let resultsLoadSeq = 0;
 
 let resultsSMSState = null;
 let resultsSMSSeq = 0;
-let resultsTemplateDraft = '';
+const RESULTS_SMS_FALLBACK =
+  '안녕하세요.\n' +
+  '이번 주 ##student## 학생 Weekly Results 보내드립니다.\n\n' +
+  '##scores##\n' +
+  '##ers##\n\n' +
+  '##comment##\n\n' +
+  '감사합니다.';
+
+let resultsTemplateDraft = RESULTS_SMS_FALLBACK;
 let resultsCommentDraft = '';
 let resultsSMSBy = localStorage.getItem('resultsSMSBy') || '';
 let resultsSMSBusy = false;
@@ -5761,8 +5809,19 @@ function resultsButtons(id, items, selected, callback) {
 }
 
 function resultsInit() {
+  const resultsClasses = allClasses.filter(c => {
+    const cls = String(c.cls || '').trim();
+
+    return !/^(BH|Book[\s_-]*Hunters)(?:$|[\s(_-])/i.test(cls);
+  });
+
   const teachers = [...new Set(
-    allClasses.map(c => String(c.hr || '').trim()).filter(Boolean)
+    resultsClasses
+      .map(c => String(c.hr || '').trim())
+      .filter(t =>
+        t &&
+        !/^(BH|Book[\s_-]*Hunters)$/i.test(t)
+      )
   )].sort();
 
   resultsButtons(
@@ -5780,7 +5839,9 @@ function resultsInit() {
     }
   );
 
-  const classes = allClasses.filter(c => c.hr === resultsTeacher);
+  const classes = resultsClasses.filter(c =>
+    c.hr === resultsTeacher
+  );
 
   resultsButtons(
     'resultsClasses',
@@ -6004,6 +6065,25 @@ function resultsDrawChart(type) {
   ).join('');
 }
 
+function resultsSelectWeek(week) {
+  if (week === resultsWeek) return;
+
+  if (resultsSMSDirty &&
+      !confirm('Discard unsaved SMS changes?')) {
+    document.getElementById('resultsWeeks').value = resultsWeek;
+    return;
+  }
+
+  resultsWeek = week;
+  resultsERS = null;
+  resultsSMSState = null;
+  resultsSMSDirty = false;
+
+  resultsRender();
+  resultsLoadERS();
+  resultsLoadSMSState();
+}
+
 function resultsRender() {
   if (!resultsData) return;
 
@@ -6011,25 +6091,15 @@ function resultsRender() {
   resultsDrawChart('monthly');
   resultsSetPeriod(resultsPeriod);
 
-  resultsButtons(
-    'resultsWeeks',
-    resultsData.weeks.map(w => ({
-      value: w.key,
-      label: w.key
-    })),
-    resultsWeek,
-    week => {
-      resultsWeek = week;
-      resultsERS = null;
-      resultsSMSState = null;
-      resultsSMSDirty = false;
+  const weekSelect = document.getElementById('resultsWeeks');
 
-      resultsRenderSMS();
-      resultsRender();
-      resultsLoadERS();
-      resultsLoadSMSState();
-    }
-  );
+  weekSelect.innerHTML = '';
+
+  resultsData.weeks.forEach(w => {
+    weekSelect.add(new Option(w.label, w.key));
+  });
+
+  weekSelect.value = resultsWeek;
 
   document.getElementById('resultsSummary').textContent =
     resultsStudent === '__ALL__'
@@ -6095,7 +6165,8 @@ async function resultsLoadSMSState(silent = false) {
     resultsSMSState = data;
 
     if (!silent) {
-      resultsTemplateDraft = data.template;
+      resultsTemplateDraft =
+        data.template || RESULTS_SMS_FALLBACK;
     }
 
     if (
@@ -6156,6 +6227,7 @@ function resultsMakeMessage(
 
   const placeholders = {
     '##student##': student.name,
+    '##teacher##': resultsSMSBy.trim(),
     '##nickname##': student.nick || '',
     '##class##': resultsClass,
     '##week##': resultsData.weeks.find(w =>
@@ -6175,7 +6247,7 @@ function resultsMakeMessage(
 
   return String(template || '')
     .replace(
-      /##(?:student|nickname|class|week|scores|classAverage|ers_pass|ers_target|ers|comment)##/g,
+      /##(?:student|teacher|nickname|class|week|scores|classAverage|ers_pass|ers_target|ers|comment)##/g,
       key => placeholders[key]
     )
     .replace(/\n{3,}/g, '\n\n')
@@ -6197,6 +6269,33 @@ function resultsNode(tag, text, className) {
   return el;
 }
 
+function resultsRefreshGeneratedSMS() {
+  if (!resultsData || !resultsSMSState) return;
+
+  document.querySelectorAll(
+    '#resultsMessages .results-message-card'
+  ).forEach(card => {
+    const key = card.dataset.studentKey;
+
+    const student = resultsData.students.find(s =>
+      resultsStudentKey(s) === key
+    );
+
+    if (!student) return;
+
+    const preview = card.querySelector('textarea');
+    const stored = resultsSMSState.records[key] || {};
+
+    if (!preview || stored.message || preview.dataset.edited) {
+      return;
+    }
+
+    preview.value = resultsMakeMessage(
+      student,
+      stored.comment || ''
+    );
+  });
+}  
 
 function resultsSMSControls() {
   const root = document.getElementById(
@@ -6232,6 +6331,7 @@ function resultsSMSControls() {
   byInput.oninput = () => {
     resultsSMSBy = byInput.value;
     localStorage.setItem('resultsSMSBy', resultsSMSBy);
+    resultsRefreshGeneratedSMS();
   };
 
   byRow.append(
@@ -6248,6 +6348,7 @@ function resultsSMSControls() {
   template.oninput = () => {
     resultsTemplateDraft = template.value;
     resultsSMSDirty = true;
+    resultsRefreshGeneratedSMS();
   };
 
   box.appendChild(template);
@@ -6260,6 +6361,7 @@ function resultsSMSControls() {
 
   [
     '##student##',
+    '##teacher##',
     '##scores##',
     '##classAverage##',
     '##ers##',
@@ -6503,6 +6605,8 @@ function resultsRenderSMS() {
         (stored.sent ? ' sms-sent' : '')
     );
 
+    card.dataset.studentKey = key;
+
     const heading = resultsNode(
       'div',
       '',
@@ -6566,6 +6670,7 @@ function resultsRenderSMS() {
       resultsMakeMessage(student, currentComment);
 
     preview.oninput = () => {
+      preview.dataset.edited = 'true';
       resultsSMSDirty = true;
     };
 

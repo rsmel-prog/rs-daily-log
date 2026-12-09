@@ -7,7 +7,7 @@
   
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-  <title>RS Daily App 118</title>
+  <title>RS Daily App 119</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     input, select, textarea { font-size: 16px !important; }
@@ -626,9 +626,9 @@
     }
 
     .results-message-card .sms-sent-check {
-      width: 26px;
-      height: 26px;
-      min-width: 26px;
+      width: 24px;
+      height: 24px;
+      flex: 0 0 24px;
       accent-color: #23865b;
       cursor: pointer;
     }
@@ -657,6 +657,23 @@
       align-items: center;
       flex-wrap: wrap;
       justify-content: space-between;
+    }
+
+    .results-message-card .sms-checkbox-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin: 8px 0;
+    }
+
+    .results-message-card .sms-checkbox-row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      white-space: nowrap;
+      cursor: pointer;
     }
 
     .results-message-card .sms-comment-label {
@@ -952,6 +969,7 @@
     <div class="error-msg" id="loginError">Incorrect password. Try again.</div>
     <button class="btn-primary" id="loginBtn" onclick="doLogin()">Sign In</button>
   </div>
+  <div id="appVersion" style="margin-top:12px;font-size:11px;color:#999;text-align:center;"></div>
 </div>
 
 <!-- ══ ADMIN ══ -->
@@ -1711,6 +1729,11 @@ window.onload = () => {
   document.getElementById('pwInput').addEventListener('keydown', e => {
     if (e.key === 'Enter') doLogin();
   });
+
+  const version = document.title.match(/(\d+)$/);
+  document.getElementById('appVersion').textContent =
+    version ? 'Version ' + version[1] : '';
+
   setInterval(checkSession, 60 * 1000);
 };
 
@@ -6227,7 +6250,6 @@ function resultsMakeMessage(
 
   const placeholders = {
     '##student##': student.name,
-    '##teacher##': resultsSMSBy.trim(),
     '##nickname##': student.nick || '',
     '##class##': resultsClass,
     '##week##': resultsData.weeks.find(w =>
@@ -6247,7 +6269,7 @@ function resultsMakeMessage(
 
   return String(template || '')
     .replace(
-      /##(?:student|teacher|nickname|class|week|scores|classAverage|ers_pass|ers_target|ers|comment)##/g,
+      /##(?:student|nickname|class|week|scores|classAverage|ers_pass|ers_target|ers|comment)##/g,
       key => placeholders[key]
     )
     .replace(/\n{3,}/g, '\n\n')
@@ -6331,7 +6353,6 @@ function resultsSMSControls() {
   byInput.oninput = () => {
     resultsSMSBy = byInput.value;
     localStorage.setItem('resultsSMSBy', resultsSMSBy);
-    resultsRefreshGeneratedSMS();
   };
 
   byRow.append(
@@ -6361,7 +6382,6 @@ function resultsSMSControls() {
 
   [
     '##student##',
-    '##teacher##',
     '##scores##',
     '##classAverage##',
     '##ers##',
@@ -6380,6 +6400,7 @@ function resultsSMSControls() {
 
       resultsTemplateDraft = template.value;
       resultsSMSDirty = true;
+      resultsRefreshGeneratedSMS();
       template.focus();
     };
 
@@ -6635,8 +6656,6 @@ function resultsRenderSMS() {
       document.createTextNode(' Sent')
     );
 
-    heading.appendChild(label);
-
     // Separate checkbox for bulk comments
     const selectLabel = document.createElement('label');
     const selectForComment = document.createElement('input');
@@ -6649,8 +6668,16 @@ function resultsRenderSMS() {
       document.createTextNode(' Select comment')
     );
 
-    heading.appendChild(selectLabel);
+    const checkboxRow = resultsNode(
+      'div',
+      '',
+      'sms-checkbox-row'
+    );
+
+    checkboxRow.append(label, selectLabel);
+
     card.appendChild(heading);
+    card.appendChild(checkboxRow);
 
     const info = resultsNode(
       'div',
@@ -6718,14 +6745,23 @@ function resultsRenderSMS() {
     apply.onclick = () => {
       if (select.value === '') return;
 
+      const closing = /\n감사합니다\.\s*$/;
+      const appendComment = text => {
+        preview.value = closing.test(preview.value)
+          ? preview.value.replace(
+              closing,
+              '\n\n' + text + '\n\n감사합니다.'
+            )
+          : preview.value.trimEnd() + '\n\n' + text;
+      };
+
       const c =
         resultsSMSState.comments[Number(select.value)];
 
       if (!c) return;
 
       if (currentComment && currentComment !== c) {
-        preview.value =
-          preview.value.trimEnd() + '\n\n' + c;
+        appendComment(c);
 
         currentComment += '\n' + c;
 
@@ -6741,13 +6777,13 @@ function resultsRenderSMS() {
           );
 
         } else {
-          preview.value =
-            preview.value.trimEnd() + '\n\n' + c;
+        appendComment(c);
 
           currentComment = c;
         }
       }
 
+      preview.dataset.edited = 'true';
       resultsSMSDirty = true;
       select.value = '';
     };

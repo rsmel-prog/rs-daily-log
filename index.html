@@ -7,7 +7,7 @@
   
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-  <title>RS Daily App 122</title>
+  <title>RS Daily App 123</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     input, select, textarea { font-size: 16px !important; }
@@ -6269,6 +6269,35 @@ function resultsHasBatchim(name) {
     (code - 0xAC00) % 28 !== 0;
 }  
 
+function resultsFormatOneScore(student, subject) {
+  const weekly = student.weekly.find(
+    p => p.key === resultsWeek
+  );
+
+  const scores = weekly?.sms || {};
+
+  if (!Object.prototype.hasOwnProperty.call(
+    scores, subject
+  )) {
+    return '';
+  }
+
+  const score = scores[subject];
+
+  if (score === '' || score == null) return '';
+
+  const classAvg =
+    resultsData.weeklyClassAverages?.[resultsWeek] || {};
+
+  const average =
+    resultsIncludeAverage() &&
+    classAvg[subject] != null
+      ? ` (반 평균: ${classAvg[subject]}%)`
+      : '';
+
+  return `${subject}: ${score}%${average}`;
+}
+  
 function resultsExpandTokens(text, student) {
   const reading = (resultsERS?.students || [])
     .find(s => s.name === student.name);
@@ -6310,10 +6339,16 @@ function resultsExpandTokens(text, student) {
     }/${target} books`
   };
 
-  return String(text || '').replace(
-    /##(?:student|given|given_subject|given_topic|given_object|nickname|class|week|scores|classAverage|ers_pass|ers_target|ers)##/g,
-    key => placeholders[key]
-  );
+  return String(text || '')
+    .replace(
+      /##score:([^#\r\n]+)##/g,
+      (_, subject) =>
+        resultsFormatOneScore(student, subject.trim())
+    )
+    .replace(
+      /##(?:student|given|given_subject|given_topic|given_object|nickname|class|week|scores|classAverage|ers_pass|ers_target|ers)##/g,
+      key => placeholders[key]
+    );
 }
 
 
@@ -6548,15 +6583,78 @@ function resultsSMSControls() {
     tokens.appendChild(btn);
   });
 
+  // Available subjects for the selected week
+  const availableSubjects = [
+    ...new Set(
+      (resultsData?.students || []).flatMap(student => {
+        const weekly = student.weekly.find(
+          p => p.key === resultsWeek
+        );
+        return Object.keys(weekly?.sms || {});
+      })
+    )
+  ];
+
+  availableSubjects.forEach(subject => {
+    const token = `##score:${subject}##`;
+    const btn = resultsNode('button', token);
+
+    btn.type = 'button';
+
+    btn.onclick = () => {
+      const a = template.selectionStart;
+      const b = template.selectionEnd;
+
+      template.setRangeText(token, a, b, 'end');
+      resultsTemplateDraft = template.value;
+      resultsSMSDirty = true;
+      resultsRefreshGeneratedSMS();
+      template.focus();
+    };
+
+    tokens.appendChild(btn);
+  });
+
   box.appendChild(tokens);
 
-  box.appendChild(
-    resultsNode(
-      'p',
-      '##scores## shows percentage scores. Class averages are optional.',
-      'sms-muted'
-    )
-  );
+  const manual = document.createElement('details');
+  manual.style.marginTop = '12px';
+
+  const summary = document.createElement('summary');
+  summary.textContent = '📖 Placeholder Manual';
+  summary.style.cursor = 'pointer';
+  summary.style.fontWeight = '600';
+
+  const manualText = document.createElement('pre');
+  manualText.style.whiteSpace = 'pre-wrap';
+  manualText.style.fontSize = '12px';
+  manualText.style.lineHeight = '1.8';
+  manualText.style.marginTop = '10px';
+
+  manualText.textContent = [
+    '##student## — Full Korean name',
+    '##given## — Given name only',
+    '##given_subject## — Given name + 이가/가',
+    '##given_topic## — Given name + 이는/는',
+    '##given_object## — Given name + 이를/를',
+    '##nickname## — English nickname',
+    '##class## — Class',
+    '##week## — Selected week',
+    '##scores## — All subject scores',
+    '##score:R## — Only R (if available)',
+    '##classAverage## — All class averages',
+    '##ers## — Passed books / target',
+    '##ers_pass## — Passed book count',
+    '##ers_target## — Weekly book target',
+    '##comment## — Student-specific comment',
+    '',
+    'You can reorder or remove subject lines.',
+    'Use the subject buttons for exact data keys.',
+    'The class-average checkbox controls averages.'
+  ].join('\n');
+
+  manual.append(summary, manualText);
+  box.appendChild(manual);
 
   const actions = resultsNode(
     'div',
@@ -6621,6 +6719,66 @@ function resultsSMSControls() {
 
   box.appendChild(comment);
 
+  // Live preview of the reusable comment
+  const previewWrap = resultsNode(
+    'div', '', 'results-sms-editor'
+  );
+
+  const previewTitle = resultsNode(
+    'strong', 'Live Comment Preview'
+  );
+
+  const previewStudent = document.createElement('select');
+
+  (resultsData?.students || []).forEach(student => {
+    previewStudent.appendChild(
+      new Option(
+        student.nick
+          ? `${student.name} (${student.nick})`
+          : student.name,
+        resultsStudentKey(student)
+      )
+    );
+  });
+
+  const previewText = document.createElement('pre');
+
+  previewText.style.whiteSpace = 'pre-wrap';
+  previewText.style.overflowWrap = 'anywhere';
+  previewText.style.fontFamily = 'inherit';
+  previewText.style.fontSize = '13px';
+  previewText.style.lineHeight = '1.6';
+  previewText.style.padding = '12px';
+  previewText.style.background = '#f5f7fa';
+  previewText.style.borderRadius = '8px';
+  previewText.style.marginTop = '8px';
+
+  const updateCommentPreview = () => {
+    const student = (resultsData?.students || []).find(
+      s => resultsStudentKey(s) === previewStudent.value
+    );
+
+    previewWrap.style.display =
+      comment.value.trim() && student ? 'block' : 'none';
+
+    if (!student) return;
+
+    previewText.textContent = resultsMakeMessage(
+      student,
+      comment.value
+    );
+  };
+
+  previewStudent.onchange = updateCommentPreview;
+
+  previewWrap.append(
+    previewTitle,
+    previewStudent,
+    previewText
+  );
+
+  box.appendChild(previewWrap);
+
   // Comment name, visible when editing
   const nameWrap = resultsNode('div', '', 'sms-actions');
   const commentName = document.createElement('input');
@@ -6656,6 +6814,7 @@ function resultsSMSControls() {
     resultsCommentDraft = comment.value;
     resultsSMSDirty = true;
     updateEditor();
+    updateCommentPreview();
   };
 
   commentName.oninput = () => {
@@ -6677,6 +6836,7 @@ function resultsSMSControls() {
     comment.value = resultsCommentDraft;
 
     updateEditor();
+    updateCommentPreview();
   };
 
   addComment.onclick = async () => {
@@ -6726,6 +6886,7 @@ function resultsSMSControls() {
   };
 
   updateEditor();
+  updateCommentPreview();
 
   const refresh = resultsNode(
     'button',

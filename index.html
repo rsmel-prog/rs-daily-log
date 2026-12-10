@@ -7,7 +7,7 @@
   
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-  <title>RS Daily App 123</title>
+  <title>RS Daily App 3.3</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     input, select, textarea { font-size: 16px !important; }
@@ -5461,7 +5461,7 @@ function loadErsWeeks() {
 
       const defaultWeek =
         ersWeeks.find(w => w.isDefault) ||
-        ersWeeks[ersWeeks.length - 1];
+        ersWeeks[0];
 
       if (defaultWeek) {
         wSel.value = defaultWeek.key;
@@ -5936,13 +5936,17 @@ async function resultsLoad() {
     );
 
     const latestWeek = [...data.weeks]
-      .reverse()
+      .sort((a, b) =>
+        String(b.start).localeCompare(String(a.start))
+      )
       .find(w => w.start <= today);
-
+    
     resultsWeek = (
       currentWeek ||
       latestWeek ||
-      data.weeks[0]
+      [...data.weeks].sort((a, b) =>
+        String(b.start).localeCompare(String(a.start))
+      )[0]
     )?.key || '';
 
     resultsERS = null;
@@ -6119,9 +6123,13 @@ function resultsRender() {
 
   weekSelect.innerHTML = '';
 
-  resultsData.weeks.forEach(w => {
-    weekSelect.add(new Option(w.label, w.key));
-  });
+  [...resultsData.weeks]
+    .sort((a, b) =>
+      String(b.start).localeCompare(String(a.start))
+    )
+    .forEach(w => {
+      weekSelect.add(new Option(w.label, w.key));
+    });
 
   weekSelect.value = resultsWeek;
 

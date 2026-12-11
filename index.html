@@ -7,7 +7,7 @@
   
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-  <title>RS Daily App 3.3</title>
+  <title>RS Daily App 3.4</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     input, select, textarea { font-size: 16px !important; }
@@ -5931,23 +5931,16 @@ async function resultsLoad() {
       timeZone: 'Asia/Seoul'
     });
 
-    const currentWeek = data.weeks.find(w =>
-      today >= w.start && today <= w.end
-    );
 
-    const latestWeek = [...data.weeks]
-      .sort((a, b) =>
-        String(b.start).localeCompare(String(a.start))
-      )
-      .find(w => w.start <= today);
-    
+    const latestCompletedWeek = [...data.weeks]
+      .reverse()
+      .find(w => w.end < today);
+
     resultsWeek = (
-      currentWeek ||
-      latestWeek ||
-      [...data.weeks].sort((a, b) =>
-        String(b.start).localeCompare(String(a.start))
-      )[0]
+      latestCompletedWeek ||
+      data.weeks[0]
     )?.key || '';
+
 
     resultsERS = null;
     resultsSMSState = null;
@@ -6147,8 +6140,10 @@ async function resultsLoadERS() {
   const week = resultsData.weeks.find(w => w.key === resultsWeek);
   if (!week) return;
 
+
   const cls = resultsClass;
-  const weekKey = `${week.start}_to_${week.end}`;
+  const weekKey = week.key;
+
 
   try {
     const data = await gasCall('ers_getData', {

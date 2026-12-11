@@ -7,7 +7,7 @@
   
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-  <title>RS Daily App 3.4.3</title>
+  <title>RS Daily App 3.4.4</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     input, select, textarea { font-size: 16px !important; }
@@ -553,11 +553,44 @@
       margin-bottom: 14px;
     }
 
+
     .results-sms {
       margin-top: 32px;
       border-top: 1px solid #ddd;
       padding-top: 24px;
     }
+
+    /* Weekly SMS: side-by-side layout on desktop */
+    @media (min-width: 900px) {
+      .results-sms {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        column-gap: 16px;
+        align-items: start;
+      }
+
+      .results-sms > h3,
+      .results-sms > .ratio-title,
+      .results-sms > #resultsWeeks,
+      .results-sms > #resultsMessages {
+        grid-column: 1 / -1;
+      }
+
+      #resultsCustomDates {
+        grid-column: 1;
+        min-width: 0;
+      }
+
+      #resultsSMSControls {
+        grid-column: 2;
+        min-width: 0;
+      }
+
+      #resultsSMSControls .results-sms-editor {
+        margin-top: 12px;
+      }
+    }
+
 
     /* Shared SMS editor */
     .results-sms-editor {

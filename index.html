@@ -1731,7 +1731,9 @@ window.onload = () => {
     if (e.key === 'Enter') doLogin();
   });
 
-  const version = document.title.match(/(\d+)$/);
+
+
+  const version = document.title.match(/(\d+(?:\.\d+)*)$/);
   document.getElementById('appVersion').textContent =
     version ? 'Version ' + version[1] : '';
 

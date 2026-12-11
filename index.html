@@ -7,7 +7,7 @@
   
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-  <title>RS Daily App 3.4.2</title>
+  <title>RS Daily App 3.4.3</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     input, select, textarea { font-size: 16px !important; }
@@ -7468,201 +7468,490 @@ setInterval(() => {
 
 }, 30000);
 
+/*
+ * WEEKLY SMS — CUSTOM DATE RANGES V2
+ * Replace the entire previous custom Weekly SMS block.
+ * Regular e-RS page is unchanged.
+ */
+
 let resultsCustomRanges = null;
 let resultsCustomData = null;
 let resultsCustomScope = '';
 let resultsCustomRequest = 0;
 
-function resultsCustomDefaultRanges() {
-  const week = resultsData?.weeks?.find(w => w.key === resultsWeek);
-  const todayText = new Date().toLocaleDateString('en-CA', {
-    timeZone: 'Asia/Seoul'
-  });
-  const referenceText = week && week.end < todayText ? week.end : todayText;
-  const reference = new Date(referenceText + 'T00:00:00Z');
-  const daysBack = ((reference.getUTCDay() - 4 + 7) % 7) || 7;
-  const end = new Date(reference);
-  end.setUTCDate(end.getUTCDate() - daysBack);
+// Most recently completed reporting week.
+// endWeekday: Tuesday = 2, Thursday = 4.
+function resultsCustomPresetRange(endWeekday) {
+  const todayText = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(new Date());
+
+  const end = new Date(todayText + 'T00:00:00Z');
+
+  const back =
+    ((end.getUTCDay() - endWeekday + 7) % 7) || 7;
+
+  end.setUTCDate(end.getUTCDate() - back);
+
   const start = new Date(end);
   start.setUTCDate(start.getUTCDate() - 6);
-  const fmt = d => d.toISOString().slice(0, 10);
+
   return {
-    testStart: fmt(start), testEnd: fmt(end),
-    ersStart: fmt(start), ersEnd: fmt(end)
+    start: start.toISOString().slice(0, 10),
+    end: end.toISOString().slice(0, 10)
   };
 }
 
+// Default: latest completed Friday–Thursday week.
+function resultsCustomDefaultRanges() {
+  const range = resultsCustomPresetRange(4);
+
+  return {
+    testStart: range.start,
+    testEnd: range.end,
+    ersStart: range.start,
+    ersEnd: range.end
+  };
+}
+
+// Build independent date controls for Daily Tests and e-RS.
 function resultsCustomEnsureControls() {
-  const anchor = document.getElementById('resultsSMSControls');
+  const anchor =
+    document.getElementById('resultsSMSControls');
+
   if (!anchor || !resultsData || !resultsWeek) return;
 
   const scope = resultsClass + '|' + resultsWeek;
+
   if (resultsCustomScope !== scope) {
     resultsCustomScope = scope;
     resultsCustomRanges = resultsCustomDefaultRanges();
     resultsCustomData = null;
+
     document.getElementById('resultsCustomDates')?.remove();
   }
 
   let box = document.getElementById('resultsCustomDates');
+
   if (box) return;
+
   box = document.createElement('div');
   box.id = 'resultsCustomDates';
-  box.style.cssText = 'border:1px solid #ddd;border-radius:12px;padding:14px;margin:12px 0;';
+
+  box.style.cssText =
+    'border:1px solid #ddd;' +
+    'border-radius:12px;' +
+    'padding:14px;' +
+    'margin:12px 0;';
+
   const heading = document.createElement('div');
   heading.textContent = 'SMS Reporting Dates (adjustable)';
-  heading.style.cssText = 'font-size:15px;font-weight:700;margin-bottom:10px';
+  heading.style.cssText =
+    'font-size:15px;' +
+    'font-weight:700;' +
+    'margin-bottom:10px;';
+
   box.appendChild(heading);
 
   const makeDate = (label, field) => {
     const wrap = document.createElement('label');
-    wrap.style.cssText = 'display:flex;flex-direction:column;gap:4px;min-width:120px;flex:1;font-size:12px;font-weight:600';
+
+    wrap.style.cssText =
+      'display:flex;' +
+      'flex-direction:column;' +
+      'gap:4px;' +
+      'min-width:120px;' +
+      'flex:1;' +
+      'font-size:12px;' +
+      'font-weight:600;';
+
     wrap.appendChild(document.createTextNode(label));
+
     const input = document.createElement('input');
     input.type = 'date';
     input.value = resultsCustomRanges[field];
     input.dataset.rangeField = field;
-    input.style.cssText = 'padding:8px;min-width:0;border-radius:7px;border:1px solid #bbb';
+
+    input.style.cssText =
+      'padding:8px;' +
+      'min-width:0;' +
+      'border-radius:7px;' +
+      'border:1px solid #bbb;';
+
     wrap.appendChild(input);
     return wrap;
   };
+
+  // Create one section for each data source.
   for (const [label, start, end] of [
     ['Daily Tests', 'testStart', 'testEnd'],
     ['e-RS Books', 'ersStart', 'ersEnd']
   ]) {
     const title = document.createElement('div');
     title.textContent = label;
-    title.style.cssText = 'font-size:13px;font-weight:700;margin:9px 0 5px';
+    title.style.cssText =
+      'font-size:13px;' +
+      'font-weight:700;' +
+      'margin:9px 0 5px;';
+
     const row = document.createElement('div');
-    row.style.cssText = 'display:flex;flex-wrap:wrap;gap:9px';
-    row.append(makeDate('From', start), makeDate('To', end));
+    row.style.cssText =
+      'display:flex;' +
+      'flex-wrap:wrap;' +
+      'gap:9px;';
+
+    row.append(
+      makeDate('From', start),
+      makeDate('To', end)
+    );
+
     box.append(title, row);
+
+    // Preset buttons for this data source only.
+    const presets = document.createElement('div');
+    presets.style.cssText =
+      'display:flex;' +
+      'flex-wrap:wrap;' +
+      'gap:6px;' +
+      'margin:7px 0 10px;';
+
+    const buttons = [];
+
+    const markActive = selected => {
+      buttons.forEach(button => {
+        button.classList.toggle(
+          'active',
+          button.dataset.preset === selected
+        );
+      });
+    };
+
+    for (const [caption, weekday, preset] of [
+      ['Wed–Tue', 2, 'wed'],
+      ['Fri–Thu', 4, 'fri']
+    ]) {
+      const button = document.createElement('button');
+
+      button.type = 'button';
+      button.className =
+        'pill' + (preset === 'fri' ? ' active' : '');
+
+      button.textContent = caption;
+      button.dataset.preset = preset;
+
+      button.onclick = () => {
+        const range =
+          resultsCustomPresetRange(weekday);
+
+        box.querySelector(
+          `[data-range-field="${start}"]`
+        ).value = range.start;
+
+        box.querySelector(
+          `[data-range-field="${end}"]`
+        ).value = range.end;
+
+        markActive(preset);
+      };
+
+      buttons.push(button);
+      presets.appendChild(button);
+    }
+
+    // Custom date selection.
+    const custom = document.createElement('button');
+
+    custom.type = 'button';
+    custom.className = 'pill';
+    custom.dataset.preset = 'custom';
+    custom.textContent = 'Custom';
+
+    custom.onclick = () => {
+      markActive('custom');
+
+      box.querySelector(
+        `[data-range-field="${start}"]`
+      ).focus();
+    };
+
+    buttons.push(custom);
+    presets.appendChild(custom);
+
+    // Editing dates automatically selects Custom.
+    row.querySelectorAll('input').forEach(input => {
+      input.addEventListener('change', () => {
+        markActive('custom');
+      });
+    });
+
+    box.appendChild(presets);
   }
+
+  // Apply date selections.
   const apply = document.createElement('button');
+
   apply.textContent = 'Apply Dates & Refresh SMS';
   apply.className = 'pill active';
-  apply.style.cssText = 'margin-top:12px;padding:10px 14px';
+
+  apply.style.cssText =
+    'margin-top:12px;' +
+    'padding:10px 14px;';
+
   apply.onclick = async () => {
-    if (resultsSMSDirty &&
-        !confirm('Discard unsaved SMS edits and apply new reporting dates?')) {
+    if (
+      resultsSMSDirty &&
+      !confirm(
+        'Discard unsaved SMS edits and apply new reporting dates?'
+      )
+    ) {
       return;
     }
+
     const next = {};
-    box.querySelectorAll('input[data-range-field]').forEach(input => {
+
+    box.querySelectorAll(
+      'input[data-range-field]'
+    ).forEach(input => {
       next[input.dataset.rangeField] = input.value;
     });
+
+    // Validate each date range.
     for (const [s, e] of [
-      ['testStart', 'testEnd'], ['ersStart', 'ersEnd']
+      ['testStart', 'testEnd'],
+      ['ersStart', 'ersEnd']
     ]) {
       if (!next[s] || !next[e] || next[s] > next[e]) {
         alert('Please enter valid From and To dates.');
         return;
       }
     }
+
     resultsCustomRanges = next;
     resultsCustomData = null;
     resultsERS = null;
     resultsSMSDirty = false;
+
     await resultsLoadERS();
   };
+
   const note = document.createElement('div');
-  note.style.cssText = 'font-size:11px;color:#777;margin-top:8px';
-  note.textContent = 'Dates affect SMS only. Already-sent messages stay saved. Pass uses current LMS book status.';
+
+  note.style.cssText =
+    'font-size:11px;' +
+    'color:#777;' +
+    'margin-top:8px;';
+
+  note.textContent =
+    'Dates affect SMS only. ' +
+    'Already-sent messages stay saved. ' +
+    'Pass uses current LMS book status.';
+
   const feedback = document.createElement('div');
   feedback.id = 'resultsCustomFeedback';
-  feedback.style.cssText = 'font-size:12px;margin-top:6px;color:#555';
+
+  feedback.style.cssText =
+    'font-size:12px;' +
+    'margin-top:6px;' +
+    'color:#555;';
+
   box.append(apply, note, feedback);
+
   anchor.parentNode.insertBefore(box, anchor);
 }
 
-// Install date controls whenever Results SMS renders.
+// Install the controls when Weekly SMS renders.
 const originalResultsRenderSMS = resultsRenderSMS;
+
 resultsRenderSMS = function () {
   resultsCustomEnsureControls();
   return originalResultsRenderSMS();
 };
 
-// Replace only the Weekly SMS e-RS loader. The normal e-RS page
-// still calls ers_getData and is unaffected.
+// Load custom-range results.
+// Does not modify the regular e-RS page.
 resultsLoadERS = async function () {
   if (!resultsData || !resultsWeek || !resultsClass) return;
+
   resultsCustomEnsureControls();
-  const range = {...resultsCustomRanges};
+
+  const range = { ...resultsCustomRanges };
   const scope = resultsCustomScope;
   const request = ++resultsCustomRequest;
-  const feedback = document.getElementById('resultsCustomFeedback');
-  if (feedback) feedback.textContent = 'Loading selected date ranges...';
+
+  const feedback =
+    document.getElementById('resultsCustomFeedback');
+
+  if (feedback) {
+    feedback.textContent =
+      'Loading selected date ranges...';
+  }
+
   try {
-    const data = await gasCall('results_getCustomSMS', {
-      pw: resultsPassword,
-      cls: resultsClass,
-      ...range
-    });
-    if (request !== resultsCustomRequest || scope !== resultsCustomScope) return;
+    const data = await gasCall(
+      'results_getCustomSMS',
+      {
+        pw: resultsPassword,
+        cls: resultsClass,
+        ...range
+      }
+    );
+
+    // Ignore outdated requests.
+    if (
+      request !== resultsCustomRequest ||
+      scope !== resultsCustomScope
+    ) {
+      return;
+    }
+
     resultsCustomData = data;
+
     resultsERS = {
       students: data.students.map(s => ({
-        name: s.name, books: s.books, pass: s.pass
+        name: s.name,
+        books: s.books,
+        pass: s.pass
       }))
-    };
+    };  
+
+    // Preserve messages already marked as sent.
     if (resultsSMSState?.records) {
-      Object.values(resultsSMSState.records).forEach(record => {
-        // Never alter messages already marked as sent.
-        if (!record.sent) record.message = '';
+      Object.values(
+        resultsSMSState.records
+      ).forEach(record => {
+        if (!record.sent) {
+          record.message = '';
+        }
       });
     }
-    if (feedback) feedback.textContent =
-      `Daily Tests: ${range.testStart}–${range.testEnd} | e-RS: ${range.ersStart}–${range.ersEnd}`;
+
+    if (feedback) {
+      feedback.textContent =
+        `Daily Tests: ${range.testStart}–${range.testEnd}` +
+        ` | e-RS: ${range.ersStart}–${range.ersEnd}`;
+    }
+
     resultsRenderSMS();
+
   } catch (e) {
     if (request !== resultsCustomRequest) return;
+
     resultsCustomData = null;
     resultsERS = null;
-    if (feedback) feedback.textContent = 'Range load failed: ' + (e.message || e);
-    document.getElementById('resultsMessages').textContent =
-      'Unable to load selected date ranges: ' + (e.message || e);
+
+    if (feedback) {
+      feedback.textContent =
+        'Range load failed: ' + (e.message || e);
+    }
+
+    document.getElementById(
+      'resultsMessages'
+    ).textContent =
+      'Unable to load selected date ranges: ' +
+      (e.message || e);
   }
 };
 
-const originalResultsFormatScores = resultsFormatScores;
+// Use custom Daily Test scores in generated SMS.
+const originalResultsFormatScores =
+  resultsFormatScores;
+
 resultsFormatScores = function (student) {
-  if (!resultsCustomData) return originalResultsFormatScores(student);
+  if (!resultsCustomData) {
+    return originalResultsFormatScores(student);
+  }
+
   const rec = resultsCustomData.students.find(s =>
-    s.id && student.id ? String(s.id) === String(student.id) : s.name === student.name
+    s.id && student.id
+      ? String(s.id) === String(student.id)
+      : s.name === student.name
   );
-  return Object.entries(rec?.sms || {}).map(([subject, score]) => {
-    const avg = resultsCustomData.averages?.[subject];
-    return subject + ': ' + score + '%' +
-      (resultsIncludeAverage() && avg != null ? ` (반 평균: ${avg}%)` : '');
-  }).join('\n');
+
+  return Object.entries(rec?.sms || {})
+    .map(([subject, score]) => {
+      const avg =
+        resultsCustomData.averages?.[subject];
+
+      return (
+        subject + ': ' + score + '%' +
+        (
+          resultsIncludeAverage() && avg != null
+            ? ` (반 평균: ${avg}%)`
+            : ''
+        )
+      );
+    })
+    .join('\n');
 };
 
-const originalResultsFormatOneScore = resultsFormatOneScore;
+// Use custom scores for individual subject tokens.
+const originalResultsFormatOneScore =
+  resultsFormatOneScore;
+
 resultsFormatOneScore = function (student, subject) {
-  if (!resultsCustomData) return originalResultsFormatOneScore(student, subject);
+  if (!resultsCustomData) {
+    return originalResultsFormatOneScore(
+      student,
+      subject
+    );
+  }
+
   const rec = resultsCustomData.students.find(s =>
-    s.id && student.id ? String(s.id) === String(student.id) : s.name === student.name
+    s.id && student.id
+      ? String(s.id) === String(student.id)
+      : s.name === student.name
   );
+
   const score = rec?.sms?.[subject];
+
   if (score == null || score === '') return '';
-  const avg = resultsCustomData.averages?.[subject];
-  return subject + ': ' + score + '%' +
-    (resultsIncludeAverage() && avg != null ? ` (반 평균: ${avg}%)` : '');
+
+  const avg =
+    resultsCustomData.averages?.[subject];
+
+  return (
+    subject + ': ' + score + '%' +
+    (
+      resultsIncludeAverage() && avg != null
+        ? ` (반 평균: ${avg}%)`
+        : ''
+    )
+  );
 };
 
-const originalResultsExpandTokens = resultsExpandTokens;
+// Replace class-average tokens with custom-range averages.
+const originalResultsExpandTokens =
+  resultsExpandTokens;
+
 resultsExpandTokens = function (value, student) {
   let text = String(value ?? '');
+
   if (resultsCustomData) {
-    const avgs = resultsCustomData.averages || {};
-    text = text.replace(/##classAverage##/g, resultsIncludeAverage()
-      ? Object.entries(avgs).map(([s, score]) => `${s}: 반 평균 ${score}%`).join('\n')
-      : '');
+    const avgs =
+      resultsCustomData.averages || {};
+
+    text = text.replace(
+      /##classAverage##/g,
+      resultsIncludeAverage()
+        ? Object.entries(avgs)
+            .map(
+              ([s, score]) =>
+                `${s}: 반 평균 ${score}%`
+            )
+            .join('\n')
+        : ''
+    );
   }
-  return originalResultsExpandTokens(text, student);
+
+  return originalResultsExpandTokens(
+    text,
+    student
+  );
 };
-
-
+  
 </script>
 </body>
 </html>
